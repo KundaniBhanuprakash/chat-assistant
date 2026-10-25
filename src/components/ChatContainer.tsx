@@ -4,6 +4,7 @@ import ChatInput, { type SendOptions } from "./ChatInput";
 import TypingIndicator from "./TypingIndicator";
 import WelcomeScreen from "./WelcomeScreen";
 import ChatSidebar from "./ChatSidebar";
+import CodeWorkspace from "./CodeWorkspace";
 import RateLimitBanner from "./RateLimitBanner";
 import SettingsDialog from "./SettingsDialog";
 import { useStreamingChat } from "@/hooks/useStreamingChat";
@@ -11,8 +12,10 @@ import { useConversations } from "@/hooks/useConversations";
 import { useProjects } from "@/hooks/useProjects";
 import { useDocuments } from "@/hooks/useDocuments";
 import { useUserSettings } from "@/hooks/useUserSettings";
+import { useCodeSnippets } from "@/hooks/useCodeSnippets";
 import { useAuth } from "@/hooks/useAuth";
 import { useSpeech } from "@/hooks/useSpeech";
+import { Menu, X, RefreshCw, MessageSquare, Code2 } from "lucide-react";
 import { Menu, X, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -26,11 +29,14 @@ interface Message {
   createdAt?: string;
 }
 
+type AppView = "chat" | "code";
+
 const ChatContainer = () => {
   const { user, signOut } = useAuth();
   const isMobile = useIsMobile();
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [view, setView] = useState<AppView>("chat");
   const [loadedMessages, setLoadedMessages] = useState<Message[]>([]);
   const [mode, setMode] = useState<ChatMode>(() => loadPreferredMode());
   const [capabilities, setCapabilities] = useState<Capabilities>(DEFAULT_CAPABILITIES);
