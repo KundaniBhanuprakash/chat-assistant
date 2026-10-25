@@ -16,7 +16,6 @@ import { useCodeSnippets } from "@/hooks/useCodeSnippets";
 import { useAuth } from "@/hooks/useAuth";
 import { useSpeech } from "@/hooks/useSpeech";
 import { Menu, X, RefreshCw, MessageSquare, Code2 } from "lucide-react";
-import { Menu, X, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadPreferredMode, savePreferredMode, modeLabel, type ChatMode } from "@/lib/models";
