@@ -31,8 +31,8 @@ serve((req) => {
     documents: true,
     memory: true,
     projects: true,
-    // Code execution runs client-side in a sandbox; enabled in a later phase.
-    codeExecution: false,
+    // Code execution runs client-side in a sandboxed iframe — always available.
+    codeExecution: true,
   };
 
   return new Response(JSON.stringify(capabilities), {

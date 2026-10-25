@@ -4,6 +4,7 @@ import ChatInput, { type SendOptions } from "./ChatInput";
 import TypingIndicator from "./TypingIndicator";
 import WelcomeScreen from "./WelcomeScreen";
 import ChatSidebar from "./ChatSidebar";
+import CodeWorkspace from "./CodeWorkspace";
 import RateLimitBanner from "./RateLimitBanner";
 import SettingsDialog from "./SettingsDialog";
 import { useStreamingChat } from "@/hooks/useStreamingChat";
@@ -11,9 +12,10 @@ import { useConversations } from "@/hooks/useConversations";
 import { useProjects } from "@/hooks/useProjects";
 import { useDocuments } from "@/hooks/useDocuments";
 import { useUserSettings } from "@/hooks/useUserSettings";
+import { useCodeSnippets } from "@/hooks/useCodeSnippets";
 import { useAuth } from "@/hooks/useAuth";
 import { useSpeech } from "@/hooks/useSpeech";
-import { Menu, X, RefreshCw } from "lucide-react";
+import { Menu, X, RefreshCw, MessageSquare, Code2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadPreferredMode, savePreferredMode, modeLabel, type ChatMode } from "@/lib/models";
@@ -26,11 +28,14 @@ interface Message {
   createdAt?: string;
 }
 
+type AppView = "chat" | "code";
+
 const ChatContainer = () => {
   const { user, signOut } = useAuth();
   const isMobile = useIsMobile();
   const [sidebarOpen, setSidebarOpen] = useState(!isMobile);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [view, setView] = useState<AppView>("chat");
   const [loadedMessages, setLoadedMessages] = useState<Message[]>([]);
   const [mode, setMode] = useState<ChatMode>(() => loadPreferredMode());
   const [capabilities, setCapabilities] = useState<Capabilities>(DEFAULT_CAPABILITIES);
@@ -74,6 +79,16 @@ const ChatContainer = () => {
 
   const { settings, memories, saveSettings, addMemory, deleteMemory, clearMemories } =
     useUserSettings(user?.id);
+
+  const {
+    snippets,
+    current: currentSnippet,
+    loading: snippetsLoading,
+    setCurrentId: selectSnippet,
+    createSnippet,
+    saveSnippet,
+    deleteSnippet,
+  } = useCodeSnippets(user?.id);
 
   const documentIds = useMemo(() => documents.map((d) => d.id), [documents]);
 
@@ -267,7 +282,7 @@ const ChatContainer = () => {
       )}
 
       {/* Main Chat Area */}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col h-full max-w-4xl mx-auto w-full">
+      <div className={`flex-1 min-w-0 min-h-0 flex flex-col h-full mx-auto w-full ${view === "code" ? "max-w-6xl" : "max-w-4xl"}`}>
         {/* Header */}
         <header className="flex-shrink-0 py-3 px-3 sm:px-4 border-b border-border/50 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex items-center gap-3">
@@ -288,16 +303,54 @@ const ChatContainer = () => {
               </h1>
               <p className="text-xs text-muted-foreground truncate">{headerSubtitle}</p>
             </div>
+            <div className="flex-1" />
+            <div
+              role="tablist"
+              aria-label="Workspace views"
+              className="flex items-center rounded-lg border border-border/60 p-0.5 gap-0.5"
+            >
+              {(
+                [
+                  { id: "chat" as const, label: "Chat", icon: MessageSquare },
+                  { id: "code" as const, label: "Code", icon: Code2 },
+                ]
+              ).map(({ id, label, icon: Icon }) => (
+                <Button
+                  key={id}
+                  role="tab"
+                  aria-selected={view === id}
+                  variant={view === id ? "secondary" : "ghost"}
+                  size="sm"
+                  className="min-h-9 gap-1.5 px-2.5 text-xs"
+                  onClick={() => setView(id)}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </Button>
+              ))}
+            </div>
           </div>
         </header>
 
-        {/* Messages Area */}
-        <main
-          ref={messagesContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-3 sm:px-4 py-6"
-          aria-live="polite"
-          aria-busy={busy}
-        >
+        {view === "code" ? (
+          <CodeWorkspace
+            snippets={snippets}
+            current={currentSnippet}
+            loading={snippetsLoading}
+            onSelect={selectSnippet}
+            onCreate={() => void createSnippet()}
+            onSave={(id, patch) => void saveSnippet(id, patch)}
+            onDelete={(id) => void deleteSnippet(id)}
+          />
+        ) : (
+          <>
+            {/* Messages Area */}
+            <main
+              ref={messagesContainerRef}
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-3 sm:px-4 py-6"
+              aria-live="polite"
+              aria-busy={busy}
+            >
           {messages.length === 0 ? (
             <WelcomeScreen onPromptClick={(prompt) => handleSend(prompt)} />
           ) : (
@@ -374,6 +427,8 @@ const ChatContainer = () => {
             voiceAvailable={capabilities.voiceInput}
           />
         </footer>
+          </>
+        )}
       </div>
 
       <SettingsDialog
