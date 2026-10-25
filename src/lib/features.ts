@@ -35,7 +35,7 @@ export const DEFAULT_CAPABILITIES: Capabilities = {
   documents: true,
   memory: true,
   projects: true,
-  codeExecution: false,
+  codeExecution: true,
 };
 
 export const fetchCapabilities = async (): Promise<Capabilities> => {
