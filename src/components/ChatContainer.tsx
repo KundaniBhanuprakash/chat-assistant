@@ -303,16 +303,54 @@ const ChatContainer = () => {
               </h1>
               <p className="text-xs text-muted-foreground truncate">{headerSubtitle}</p>
             </div>
+            <div className="flex-1" />
+            <div
+              role="tablist"
+              aria-label="Workspace views"
+              className="flex items-center rounded-lg border border-border/60 p-0.5 gap-0.5"
+            >
+              {(
+                [
+                  { id: "chat" as const, label: "Chat", icon: MessageSquare },
+                  { id: "code" as const, label: "Code", icon: Code2 },
+                ]
+              ).map(({ id, label, icon: Icon }) => (
+                <Button
+                  key={id}
+                  role="tab"
+                  aria-selected={view === id}
+                  variant={view === id ? "secondary" : "ghost"}
+                  size="sm"
+                  className="min-h-9 gap-1.5 px-2.5 text-xs"
+                  onClick={() => setView(id)}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </Button>
+              ))}
+            </div>
           </div>
         </header>
 
-        {/* Messages Area */}
-        <main
-          ref={messagesContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-3 sm:px-4 py-6"
-          aria-live="polite"
-          aria-busy={busy}
-        >
+        {view === "code" ? (
+          <CodeWorkspace
+            snippets={snippets}
+            current={currentSnippet}
+            loading={snippetsLoading}
+            onSelect={selectSnippet}
+            onCreate={() => void createSnippet()}
+            onSave={(id, patch) => void saveSnippet(id, patch)}
+            onDelete={(id) => void deleteSnippet(id)}
+          />
+        ) : (
+          <>
+            {/* Messages Area */}
+            <main
+              ref={messagesContainerRef}
+              className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-3 sm:px-4 py-6"
+              aria-live="polite"
+              aria-busy={busy}
+            >
           {messages.length === 0 ? (
             <WelcomeScreen onPromptClick={(prompt) => handleSend(prompt)} />
           ) : (
