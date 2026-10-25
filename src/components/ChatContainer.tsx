@@ -80,6 +80,16 @@ const ChatContainer = () => {
   const { settings, memories, saveSettings, addMemory, deleteMemory, clearMemories } =
     useUserSettings(user?.id);
 
+  const {
+    snippets,
+    current: currentSnippet,
+    loading: snippetsLoading,
+    setCurrentId: selectSnippet,
+    createSnippet,
+    saveSnippet,
+    deleteSnippet,
+  } = useCodeSnippets(user?.id);
+
   const documentIds = useMemo(() => documents.map((d) => d.id), [documents]);
 
   const handleRememberFacts = useCallback(
