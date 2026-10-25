@@ -282,7 +282,7 @@ const ChatContainer = () => {
       )}
 
       {/* Main Chat Area */}
-      <div className="flex-1 min-w-0 min-h-0 flex flex-col h-full max-w-4xl mx-auto w-full">
+      <div className={`flex-1 min-w-0 min-h-0 flex flex-col h-full mx-auto w-full ${view === "code" ? "max-w-6xl" : "max-w-4xl"}`}>
         {/* Header */}
         <header className="flex-shrink-0 py-3 px-3 sm:px-4 border-b border-border/50 pt-[max(0.75rem,env(safe-area-inset-top))]">
           <div className="flex items-center gap-3">
@@ -427,6 +427,8 @@ const ChatContainer = () => {
             voiceAvailable={capabilities.voiceInput}
           />
         </footer>
+          </>
+        )}
       </div>
 
       <SettingsDialog
