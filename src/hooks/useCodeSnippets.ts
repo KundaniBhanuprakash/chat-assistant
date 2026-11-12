@@ -68,7 +68,7 @@ export const useCodeSnippets = (userId: string | undefined) => {
       id: string,
       patch: { title?: string; html?: string; css?: string; js?: string }
     ) => {
-      const payload: Record<string, string> = {};
+      const payload: { title?: string; html?: string; css?: string; js?: string } = {};
       for (const key of ["title", "html", "css", "js"] as const) {
         const value = patch[key];
         if (value === undefined) continue;

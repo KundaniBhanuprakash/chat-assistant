@@ -264,7 +264,7 @@ const CodeWorkspace = ({
                     </TabsTrigger>
                   </TabsList>
                   {(["html", "css", "js"] as EditorTab[]).map((field) => (
-                    <TabsContent key={field} value={field} className="flex-1 min-h-0 mt-2 px-3 pb-3 flex">
+                    <TabsContent key={field} value={field} className="flex-1 min-h-0 mt-2 px-3 pb-3 flex data-[state=inactive]:hidden">
                       <textarea
                         value={draft[field]}
                         onChange={(e) => handleEdit(field, e.target.value)}
