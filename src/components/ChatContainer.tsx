@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from "react";
 import ChatMessage from "./ChatMessage";
 import ChatInput, { type SendOptions } from "./ChatInput";
 import TypingIndicator from "./TypingIndicator";
@@ -15,7 +15,7 @@ import { useUserSettings } from "@/hooks/useUserSettings";
 import { useCodeSnippets } from "@/hooks/useCodeSnippets";
 import { useAuth } from "@/hooks/useAuth";
 import { useSpeech } from "@/hooks/useSpeech";
-import { Menu, X, RefreshCw, MessageSquare, Code2 } from "lucide-react";
+import { Menu, X, RefreshCw, MessageSquare, Code2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { loadPreferredMode, savePreferredMode, modeLabel, type ChatMode } from "@/lib/models";
@@ -37,6 +37,8 @@ const ChatContainer = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [view, setView] = useState<AppView>("chat");
   const [loadedMessages, setLoadedMessages] = useState<Message[]>([]);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [mode, setMode] = useState<ChatMode>(() => loadPreferredMode());
   const [capabilities, setCapabilities] = useState<Capabilities>(DEFAULT_CAPABILITIES);
 
@@ -67,6 +69,7 @@ const ChatContainer = () => {
     createConversation,
     createBranch,
     loadMessages,
+    loadOlderMessages,
     saveMessage,
     deleteConversation,
     deleteMessage: deleteMessageRow,
@@ -147,6 +150,7 @@ const ChatContainer = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLElement>(null);
+  const pendingScrollRestoreRef = useRef<{ height: number; top: number } | null>(null);
 
   const scrollToBottom = useCallback(() => {
     const el = messagesContainerRef.current;
@@ -154,7 +158,14 @@ const ChatContainer = () => {
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const el = messagesContainerRef.current;
+    const pendingRestore = pendingScrollRestoreRef.current;
+    if (el && pendingRestore) {
+      el.scrollTop = pendingRestore.top + (el.scrollHeight - pendingRestore.height);
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
     scrollToBottom();
   }, [messages, busy, scrollToBottom]);
 
@@ -172,10 +183,16 @@ const ChatContainer = () => {
     let cancelled = false;
     const loadConversationMessages = async () => {
       if (currentConversationId) {
-        const msgs = await loadMessages(currentConversationId);
-        if (!cancelled) setLoadedMessages(msgs);
+        setLoadedMessages([]);
+        setHasOlderMessages(false);
+        const page = await loadMessages(currentConversationId);
+        if (!cancelled && page) {
+          setLoadedMessages(page.messages);
+          setHasOlderMessages(page.hasMore);
+        }
       } else if (!cancelled) {
         setLoadedMessages([]);
+        setHasOlderMessages(false);
       }
     };
     loadConversationMessages();
@@ -183,6 +200,40 @@ const ChatContainer = () => {
       cancelled = true;
     };
   }, [currentConversationId, loadMessages]);
+
+  const handleLoadOlderMessages = useCallback(async () => {
+    if (!currentConversationId || !hasOlderMessages || loadingOlderMessages) return;
+    const oldest = loadedMessages[0];
+    if (!oldest?.createdAt) return;
+
+    const el = messagesContainerRef.current;
+    pendingScrollRestoreRef.current = el
+      ? { height: el.scrollHeight, top: el.scrollTop }
+      : null;
+    setLoadingOlderMessages(true);
+    const page = await loadOlderMessages(currentConversationId, {
+      createdAt: oldest.createdAt,
+      id: oldest.id,
+    });
+    setLoadingOlderMessages(false);
+
+    if (!page) {
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
+
+    setHasOlderMessages(page.hasMore);
+    const existingIds = new Set(loadedMessages.map((message) => message.id));
+    const older = page.messages.filter((message) => !existingIds.has(message.id));
+    if (older.length === 0) {
+      pendingScrollRestoreRef.current = null;
+      return;
+    }
+    setLoadedMessages((previous) => {
+      const currentIds = new Set(previous.map((message) => message.id));
+      return [...older.filter((message) => !currentIds.has(message.id)), ...previous];
+    });
+  }, [currentConversationId, hasOlderMessages, loadedMessages, loadOlderMessages, loadingOlderMessages]);
 
   const handleModeChange = useCallback((next: ChatMode) => {
     setMode(next);
@@ -193,6 +244,7 @@ const ChatContainer = () => {
     startNewChat();
     clearMessages();
     setLoadedMessages([]);
+    setHasOlderMessages(false);
     if (isMobile) setSidebarOpen(false);
   }, [startNewChat, clearMessages, isMobile]);
 
@@ -210,6 +262,7 @@ const ChatContainer = () => {
       startNewChat();
       clearMessages();
       setLoadedMessages([]);
+      setHasOlderMessages(false);
     },
     [selectProject, startNewChat, clearMessages]
   );
@@ -351,6 +404,20 @@ const ChatContainer = () => {
               aria-live="polite"
               aria-busy={busy}
             >
+          {hasOlderMessages && currentConversationId && (
+            <div className="mb-5 flex justify-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleLoadOlderMessages()}
+                disabled={busy || loadingOlderMessages}
+                className="min-h-10 gap-2"
+              >
+                {loadingOlderMessages && <Loader2 className="h-4 w-4 animate-spin" />}
+                Load earlier messages
+              </Button>
+            </div>
+          )}
           {messages.length === 0 ? (
             <WelcomeScreen onPromptClick={(prompt) => handleSend(prompt)} />
           ) : (

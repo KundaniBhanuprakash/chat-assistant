@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { removeChatImageObjects } from "@/lib/chatImages";
 
 interface Message {
   id: string;
@@ -19,6 +20,29 @@ interface Conversation {
 
 // Only the most recent messages are loaded to keep long chats fast.
 const MESSAGE_PAGE_SIZE = 100;
+
+interface MessageCursor {
+  createdAt: string;
+  id: string;
+}
+
+interface MessagePage {
+  messages: Message[];
+  hasMore: boolean;
+}
+
+const toMessages = (
+  rows: { id: string; role: string; content: string; created_at: string }[]
+): Message[] =>
+  rows
+    .slice()
+    .reverse()
+    .map((msg) => ({
+      id: msg.id,
+      role: msg.role as Message["role"],
+      content: msg.content,
+      createdAt: msg.created_at,
+    }));
 
 export const useConversations = (userId: string | undefined, projectId: string | null = null) => {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -73,27 +97,53 @@ export const useConversations = (userId: string | undefined, projectId: string |
   }, [userId, projectId]);
 
   // Load messages for a conversation
-  const loadMessages = useCallback(async (conversationId: string): Promise<Message[]> => {
+  const loadMessages = useCallback(async (conversationId: string): Promise<MessagePage | null> => {
     const { data, error } = await supabase
       .from("messages")
-      .select("*")
+      .select("id, role, content, created_at")
       .eq("conversation_id", conversationId)
       .order("created_at", { ascending: false })
-      .limit(MESSAGE_PAGE_SIZE);
+      .order("id", { ascending: false })
+      .limit(MESSAGE_PAGE_SIZE + 1);
 
     if (error) {
       console.error("Error loading messages:", error);
       toast.error("Could not load this conversation.");
-      return [];
+      return null;
     }
 
-    return (data || []).slice().reverse().map((msg) => ({
-      id: msg.id,
-      role: msg.role as "user" | "assistant",
-      content: msg.content,
-      createdAt: msg.created_at,
-    }));
+    const rows = data ?? [];
+    return {
+      messages: toMessages(rows.slice(0, MESSAGE_PAGE_SIZE)),
+      hasMore: rows.length > MESSAGE_PAGE_SIZE,
+    };
   }, []);
+
+  const loadOlderMessages = useCallback(
+    async (conversationId: string, before: MessageCursor): Promise<MessagePage | null> => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("id, role, content, created_at")
+        .eq("conversation_id", conversationId)
+        .or(`created_at.lt.${before.createdAt},and(created_at.eq.${before.createdAt},id.lt.${before.id})`)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(MESSAGE_PAGE_SIZE + 1);
+
+      if (error) {
+        console.error("Error loading earlier messages:", error);
+        toast.error("Could not load earlier messages.");
+        return null;
+      }
+
+      const rows = data ?? [];
+      return {
+        messages: toMessages(rows.slice(0, MESSAGE_PAGE_SIZE)),
+        hasMore: rows.length > MESSAGE_PAGE_SIZE,
+      };
+    },
+    []
+  );
 
   /**
    * Copy an earlier slice of a conversation into a brand-new conversation so an
@@ -170,18 +220,44 @@ export const useConversations = (userId: string | undefined, projectId: string |
 
   // Delete a single message
   const deleteMessage = useCallback(async (messageId: string): Promise<boolean> => {
+    const { data: message, error: readError } = await supabase
+      .from("messages")
+      .select("content")
+      .eq("id", messageId)
+      .maybeSingle();
+    if (readError) {
+      console.error("Error preparing message deletion:", readError);
+      toast.error("Could not prepare this message for deletion.");
+      return false;
+    }
+
     const { error } = await supabase.from("messages").delete().eq("id", messageId);
     if (error) {
       console.error("Error deleting message:", error);
       toast.error("Failed to delete message");
       return false;
     }
+
+    if (userId && message?.content && !(await removeChatImageObjects([message.content], userId))) {
+      toast.error("Message deleted, but its image could not be removed from private storage.");
+    }
     return true;
-  }, []);
+  }, [userId]);
 
   // Delete a conversation
 
   const deleteConversation = useCallback(async (conversationId: string) => {
+    const { data: imageMessages, error: readError } = await supabase
+      .from("messages")
+      .select("content")
+      .eq("conversation_id", conversationId)
+      .ilike("content", "%[[image:%");
+    if (readError) {
+      console.error("Error preparing conversation deletion:", readError);
+      toast.error("Could not prepare this conversation for deletion.");
+      return;
+    }
+
     const { error } = await supabase
       .from("conversations")
       .delete()
@@ -193,12 +269,19 @@ export const useConversations = (userId: string | undefined, projectId: string |
       return;
     }
 
-    toast.success("Conversation deleted");
+    const imagesRemoved = userId
+      ? await removeChatImageObjects((imageMessages ?? []).map((message) => message.content), userId)
+      : true;
+    if (imagesRemoved) {
+      toast.success("Conversation deleted. Its attached documents were kept.");
+    } else {
+      toast.error("Conversation deleted, but some images could not be removed from private storage.");
+    }
     setConversations((prev) => prev.filter((c) => c.id !== conversationId));
     if (currentConversationId === conversationId) {
       setCurrentConversationId(null);
     }
-  }, [currentConversationId]);
+  }, [currentConversationId, userId]);
 
   const selectConversation = useCallback((id: string | null) => {
     setCurrentConversationId(id);
@@ -215,6 +298,7 @@ export const useConversations = (userId: string | undefined, projectId: string |
     createConversation,
     createBranch,
     loadMessages,
+    loadOlderMessages,
     saveMessage,
     deleteConversation,
     deleteMessage,

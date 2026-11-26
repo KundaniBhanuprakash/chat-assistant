@@ -8,6 +8,13 @@
       "when": 1792515157202,
       "tag": "0000_create_code_snippets",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795714936580,
+      "tag": "0001_preserve_documents_after_chat_removal",
+      "breakpoints": true
     }
   ]
 }

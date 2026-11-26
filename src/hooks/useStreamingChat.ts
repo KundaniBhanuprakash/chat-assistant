@@ -18,6 +18,22 @@ interface RateLimitInfo {
   retryAfter: number;
 }
 
+type RetryAction =
+  | {
+      kind: "chat";
+      history: Message[];
+      conversationId: string;
+      retryPrompt: string;
+      images: string[];
+      assistantLocalId: string;
+    }
+  | {
+      kind: "research";
+      question: string;
+      conversationId: string;
+      history: Message[];
+    };
+
 const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`;
 const MAX_MESSAGE_LENGTH = 10000;
 const MAX_HISTORY_MESSAGES = 20;
@@ -66,6 +82,7 @@ export const useStreamingChat = ({
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const rateLimitTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const retryActionRef = useRef<RetryAction | null>(null);
   // Latest messages, so callbacks can read history without re-creating themselves.
   const messagesRef = useRef<Message[]>(initialMessages);
 
@@ -124,6 +141,7 @@ export const useStreamingChat = ({
       }
 
       setFailedMessage(null);
+      retryActionRef.current = null;
       let activeConversationId = targetConversationId ?? conversationId;
       if (!activeConversationId) {
         activeConversationId = await onCreateConversation(prompt);
@@ -156,7 +174,7 @@ export const useStreamingChat = ({
             error?.message ??
             "Unable to edit the image. Please try again.";
           toast.error(message);
-          setFailedMessage(prompt);
+          setFailedMessage(null);
           return;
         }
 
@@ -349,23 +367,33 @@ export const useStreamingChat = ({
 
   /** Multi-step research: plan, gather sources, answer with citations. */
   const runResearch = useCallback(
-    async (question: string, targetConversationId?: string) => {
+    async (question: string, targetConversationId?: string, historyToReuse?: Message[]) => {
       setFailedMessage(null);
+      retryActionRef.current = null;
       let activeConversationId = targetConversationId ?? conversationId;
-      if (!activeConversationId) {
+      if (!activeConversationId && !historyToReuse) {
         activeConversationId = await onCreateConversation(question);
         if (!activeConversationId) return;
       }
+      if (!activeConversationId) return;
 
-      const userMessage: Message = {
-        id: `local-${Date.now()}`,
-        role: "user",
-        content: question,
-        createdAt: new Date().toISOString(),
-      };
-      const history = [...messagesRef.current, userMessage];
-      setMessages(history);
-      await persist(activeConversationId, "user", question, userMessage.id);
+      let history: Message[];
+      if (historyToReuse) {
+        history = historyToReuse;
+        setMessages(history);
+        messagesRef.current = history;
+      } else {
+        const userMessage: Message = {
+          id: `local-${Date.now()}`,
+          role: "user",
+          content: question,
+          createdAt: new Date().toISOString(),
+        };
+        history = [...messagesRef.current, userMessage];
+        setMessages(history);
+        messagesRef.current = history;
+        await persist(activeConversationId, "user", question, userMessage.id);
+      }
 
       setIsResearching(true);
       try {
@@ -385,6 +413,12 @@ export const useStreamingChat = ({
             "The research run failed. Please try again.";
           toast.error(message);
           setFailedMessage(question);
+          retryActionRef.current = {
+            kind: "research",
+            question,
+            conversationId: activeConversationId,
+            history,
+          };
           return;
         }
 
@@ -398,6 +432,12 @@ export const useStreamingChat = ({
         console.error("Research error:", err);
         toast.error("The research run failed. Please try again.");
         setFailedMessage(question);
+        retryActionRef.current = {
+          kind: "research",
+          question,
+          conversationId: activeConversationId,
+          history,
+        };
       } finally {
         setIsResearching(false);
       }
@@ -408,6 +448,7 @@ export const useStreamingChat = ({
   const sendMessage = useCallback(
     async (content: string, options: SendOptions & { conversationIdOverride?: string } = {}) => {
       const { image, imageIntent = "ask", research, conversationIdOverride } = options;
+      retryActionRef.current = null;
 
       if (content.length > MAX_MESSAGE_LENGTH) {
         toast.error(
@@ -486,6 +527,8 @@ export const useStreamingChat = ({
   /** Discard the last assistant reply and generate a fresh one. */
   const regenerate = useCallback(async () => {
     if (isStreaming || !conversationId) return;
+    setFailedMessage(null);
+    retryActionRef.current = null;
     const current = messagesRef.current;
     const lastAssistantIndex = current.map((m) => m.role).lastIndexOf("assistant");
     if (lastAssistantIndex === -1) return;
@@ -507,6 +550,7 @@ export const useStreamingChat = ({
     setMessages([]);
     messagesRef.current = [];
     setFailedMessage(null);
+    retryActionRef.current = null;
   }, []);
 
   const deleteMessage = useCallback(
@@ -522,8 +566,21 @@ export const useStreamingChat = ({
   );
 
   const retryLast = useCallback(() => {
-    if (failedMessage) void sendMessage(failedMessage);
-  }, [failedMessage, sendMessage]);
+    const action = retryActionRef.current;
+    if (!failedMessage || !action) return;
+    retryActionRef.current = null;
+    setFailedMessage(null);
+
+    if (action.kind === "chat") {
+      const remaining = messagesRef.current.filter((message) => message.id !== action.assistantLocalId);
+      messagesRef.current = remaining;
+      setMessages(remaining);
+      void runCompletion(action.history, action.conversationId, action.retryPrompt, action.images);
+      return;
+    }
+
+    void runResearch(action.question, action.conversationId, action.history);
+  }, [failedMessage, runCompletion, runResearch]);
 
   return {
     messages,
@@ -537,6 +594,6 @@ export const useStreamingChat = ({
     clearMessages,
     rateLimit,
     retryLast,
-    canRetry: failedMessage !== null && !rateLimit.isLimited,
+    canRetry: failedMessage !== null && retryActionRef.current !== null && !rateLimit.isLimited,
   };
 };

@@ -229,8 +229,9 @@ const ChatSidebar = ({
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this conversation?</AlertDialogTitle>
             <AlertDialogDescription>
-              "{pendingDelete?.title}" and all of its messages will be permanently deleted. This
-              cannot be undone.
+              "{pendingDelete?.title}" and all of its messages will be permanently deleted.
+              Documents attached to it will stay in your account. This cannot be undone for the
+              conversation and messages.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

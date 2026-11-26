@@ -9,6 +9,33 @@ export const IMAGE_MARKER_REGEX = /\[\[image:([^\]]+)\]\]/g;
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
+export const removeChatImageObjects = async (contents: string[], userId: string): Promise<boolean> => {
+  const paths = new Set<string>();
+  const marker = /\[\[image:([^\]]+)\]\]/g;
+
+  for (const content of contents) {
+    let match: RegExpExecArray | null;
+    while ((match = marker.exec(content)) !== null) {
+      const path = match[1]?.trim();
+      if (path?.startsWith(`${userId}/`)) paths.add(path);
+    }
+    marker.lastIndex = 0;
+  }
+
+  const uniquePaths = [...paths];
+  for (let start = 0; start < uniquePaths.length; start += 100) {
+    const { error } = await supabase.storage
+      .from(CHAT_IMAGE_BUCKET)
+      .remove(uniquePaths.slice(start, start + 100));
+    if (error) {
+      console.error("Chat image cleanup failed:", error.message);
+      return false;
+    }
+  }
+
+  return true;
+};
+
 export const uploadChatImage = async (file: File, userId: string): Promise<string | null> => {
   const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
   const path = `${userId}/upload-${crypto.randomUUID()}.${ext || "png"}`;
