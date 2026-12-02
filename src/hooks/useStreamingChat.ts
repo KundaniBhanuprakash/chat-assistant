@@ -301,6 +301,14 @@ export const useStreamingChat = ({
             const retryAfter = parseInt(response.headers.get("Retry-After") || "60", 10);
             setRateLimit({ isLimited: true, retryAfter });
             setFailedMessage(retryPrompt);
+            retryActionRef.current = {
+              kind: "chat",
+              history,
+              conversationId: activeConversationId,
+              retryPrompt,
+              images,
+              assistantLocalId,
+            };
             setIsStreaming(false);
             return;
           }
@@ -357,6 +365,14 @@ export const useStreamingChat = ({
               : "Something went wrong. Please try again."
         );
         setFailedMessage(retryPrompt);
+        retryActionRef.current = {
+          kind: "chat",
+          history,
+          conversationId: activeConversationId,
+          retryPrompt,
+          images,
+          assistantLocalId,
+        };
       } finally {
         abortRef.current = null;
         setIsStreaming(false);
