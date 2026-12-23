@@ -23,10 +23,26 @@ export const removeChatImageObjects = async (contents: string[], userId: string)
   }
 
   const uniquePaths = [...paths];
-  for (let start = 0; start < uniquePaths.length; start += 100) {
+  const orphanedPaths: string[] = [];
+
+  for (const path of uniquePaths) {
+    const { data: references, error: referenceError } = await supabase
+      .from("messages")
+      .select("id")
+      .ilike("content", `%[[image:${path}]]%")
+      .limit(1);
+
+    if (referenceError) {
+      console.error("Could not check remaining chat image references:", referenceError.message);
+      return false;
+    }
+    if (!references?.length) orphanedPaths.push(path);
+  }
+
+  for (let start = 0; start < orphanedPaths.length; start += 100) {
     const { error } = await supabase.storage
       .from(CHAT_IMAGE_BUCKET)
-      .remove(uniquePaths.slice(start, start + 100));
+      .remove(orphanedPaths.slice(start, start + 100));
     if (error) {
       console.error("Chat image cleanup failed:", error.message);
       return false;

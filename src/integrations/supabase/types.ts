@@ -25,6 +25,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           css?: string
@@ -56,6 +57,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -92,13 +94,14 @@ export type Database = {
           tsv: unknown
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           chunk_index?: number
           content: string
           created_at?: string
           document_id: string
           id?: string
-          tsv?: unknown
+          tsv?: never
           user_id: string
         }
         Update: {
@@ -107,7 +110,7 @@ export type Database = {
           created_at?: string
           document_id?: string
           id?: string
-          tsv?: unknown
+          tsv?: never
           user_id?: string
         }
         Relationships: [
@@ -133,6 +136,7 @@ export type Database = {
           summary: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           char_count?: number
           conversation_id?: string | null
@@ -182,6 +186,7 @@ export type Database = {
           id: string
           role: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           conversation_id: string
@@ -215,6 +220,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -242,6 +248,7 @@ export type Database = {
           user_id: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           endpoint: string
@@ -268,6 +275,7 @@ export type Database = {
           source: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -292,6 +300,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           custom_instructions?: string

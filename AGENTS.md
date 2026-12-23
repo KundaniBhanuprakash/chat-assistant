@@ -1,1 +1,2 @@
 - User code runs only in a sandboxed iframe (allow-scripts, no same-origin) built by src/lib/codeSandbox.ts; console output returns via postMessage. Why: untrusted code must never reach the app's session or storage.
+- Keep persisted record lifecycle coordinated across database cascades and private storage, and page long message histories with stable cursors; why: relational deletes cannot automatically clean storage objects and unbounded history fetches waste resources.
